@@ -1,4 +1,4 @@
-# nexus-api-sdk
+# @nexusapidev/sdk
 
 One-time codes by email (OTP) and authenticator app codes (TOTP) with [Nexus API](https://nexus-api.dev).
 Plain JavaScript, no dependencies, Node 18 or newer.
@@ -6,11 +6,11 @@ Plain JavaScript, no dependencies, Node 18 or newer.
 **Server only.** Keep the key in an environment variable and never put it in a page or an app.
 
 ```bash
-npm install github:NexusApiDev/sdk
+npm install @nexusapidev/sdk
 ```
 
 ```js
-import { init } from 'nexus-api-sdk';
+import { init } from '@nexusapidev/sdk';
 
 const nexus = init(process.env.NEXUS_KEY);
 ```
@@ -41,7 +41,7 @@ A refused call throws `NexusError` with `message` and `status` (0 when there was
 A wrong code is not an error: look at `verified`.
 
 ```js
-import { NexusError } from 'nexus-api-sdk';
+import { NexusError } from '@nexusapidev/sdk';
 
 try {
   await nexus.otp.send(email);

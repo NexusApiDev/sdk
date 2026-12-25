@@ -1,10 +1,11 @@
 {
-  "name": "nexus-api-sdk",
+  "name": "@nexusapidev/sdk",
   "version": "0.1.0",
   "description": "One-time codes by email (OTP) and authenticator app codes (TOTP) with Nexus API",
   "type": "module",
   "exports": "./index.js",
   "files": ["index.js"],
+  "publishConfig": { "access": "public" },
   "engines": { "node": ">=18" },
   "scripts": { "test": "node --test" },
   "keywords": ["otp", "totp", "2fa", "email verification", "authentication"],
