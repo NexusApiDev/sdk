@@ -28,7 +28,7 @@ A code works once, for 10 minutes and 5 tries. Sending is paid, checking is free
 
 ```js
 const { id, qr, secret } = await nexus.totp.setup('anna@example.com', { app: 'My Shop' });
-// show <img src={qr}>, save only id with the person
+// show the window (see INTEGRATION.md) or <img src={qr}>; save only id with the person
 const { verified } = await nexus.totp.verify(id, req.body.code);
 await nexus.totp.remove(id);
 ```

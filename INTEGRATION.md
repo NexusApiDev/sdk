@@ -83,24 +83,48 @@ app.post('/login/check', async (req, res) => {
 
 Keep two fields for each person: `totpId` and `totpOn`.
 
+Your server:
+
 ```js
-// auth: your own check that the person is signed in; db: your own database
+// auth: your own check that the person is signed in; req.session and db are yours
 app.post('/2fa/setup', auth, async (req, res) => {
   if (req.user.totpOn) return res.status(400).json({ message: 'Already on' });
-  const t = await nexus.totp.setup(req.user.email, { app: 'My Shop' });
-  await db.users.update(req.user.id, { totpId: t.id });
-  res.json({ qr: t.qr, secret: t.secret });
+  // kept until it is confirmed: a reload shows the same QR code and costs nothing
+  req.session.made ??= await nexus.totp.setup(req.user.email, { app: 'My Shop' });
+  const { qr, secret, design } = req.session.made;
+  res.json({ qr, secret, design });
 });
 
-// the id comes from your database, never from the browser
-app.post('/2fa/verify', auth, async (req, res) => {
-  const { verified } = await nexus.totp.verify(req.user.totpId, req.body.code);
-  if (verified) await db.users.update(req.user.id, { totpOn: true });
+// the id stays on the server, it never comes from the browser
+app.post('/2fa/confirm', auth, async (req, res) => {
+  const { made } = req.session;
+  if (!made) return res.status(400).json({ message: 'Start again' });
+  const { verified } = await nexus.totp.verify(made.id, req.body.code);
+  if (verified) {
+    await db.users.update(req.user.id, { totpId: made.id, totpOn: true });
+    delete req.session.made;
+  }
   res.json({ verified });
 });
 ```
 
-- Show the QR code with `<img src={qr}>`, and `secret` for people who type it in by hand. Do not save the secret.
+Your page. The script draws the window; it talks to your server only, so the key never reaches the page:
+
+```html
+<div id="totp"></div>
+<script src="https://nexus-api.dev/js/totp.js"></script>
+<script>
+  NexusTotp.mount('#totp', {
+    setup: '/2fa/setup',
+    confirm: '/2fa/confirm',
+    headers: {}, // your CSRF token, if your server asks for one
+    onDone: () => location.reload(),
+  });
+</script>
+```
+
+- To give the window your colour and texts, set them under "Your own design" on the TOTP page of your Nexus account. After review `setup` returns them as `design`.
+- You can also draw your own page from `qr` (`<img src={qr}>`) and `secret`. Do not save the secret.
 - Each `setup` makes a new QR code.
 - At each sign-in, after the password, ask for the current code and call `verify` before you sign the person in. A right code works once.
 - To turn it off, ask for a code, call `nexus.totp.remove(id)` and clear both fields.
