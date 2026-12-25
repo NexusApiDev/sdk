@@ -108,9 +108,10 @@ app.post('/2fa/confirm', auth, async (req, res) => {
 });
 ```
 
-Your page. The script draws the window; it talks to your server only, so the key never reaches the page:
+Your page, shown only while `totpOn` is false. The script draws the window; it talks to your server only, so the key never reaches the page:
 
 ```html
+<!-- the whole block: only while totpOn is false, because once connected setup refuses -->
 <div id="totp"></div>
 <script src="https://nexus-api.dev/js/totp.js"></script>
 <script>
@@ -118,7 +119,7 @@ Your page. The script draws the window; it talks to your server only, so the key
     setup: '/2fa/setup',
     confirm: '/2fa/confirm',
     headers: {}, // your CSRF token, if your server asks for one
-    onDone: () => location.reload(),
+    onDone: () => location.reload(), // the page comes back without the window
   });
 </script>
 ```
