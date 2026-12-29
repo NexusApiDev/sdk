@@ -1,9 +1,10 @@
 # Nexus API integration
 
-Add two things to your own site or app:
+Add these to your own site or app:
 
 - **OTP**: a 6-digit code sent by email (sign-up, sign-in, confirming an action).
 - **TOTP**: codes from an authenticator app such as Google Authenticator (two-step sign-in).
+- **Passkeys** (coming soon): sign-in with a fingerprint, a face or a device PIN.
 
 Your users need no account on Nexus.
 
@@ -60,26 +61,54 @@ const nexus = init(process.env.NEXUS_KEY);
 
 ```js
 // Express; req.session needs a session middleware such as express-session
-app.post('/login/code', async (req, res) => {
+// npm install express-rate-limit
+import { rateLimit } from 'express-rate-limit';
+
+// every send is paid from your balance: limit one visitor, per quarter hour and per day
+const sendLimit = [
+  rateLimit({ windowMs: 15 * 60_000, limit: 5 }),
+  rateLimit({ windowMs: 24 * 60 * 60_000, limit: 20 }),
+];
+const checkLimit = rateLimit({ windowMs: 60_000, limit: 10 });
+
+app.use(express.json()); // req.body
+
+app.post('/login/code', sendLimit, async (req, res) => {
   const { id } = await nexus.otp.send(req.body.email, { app: 'My Shop' });
   req.session.otp = { id, email: req.body.email };
   res.sendStatus(204);
 });
 
-app.post('/login/check', async (req, res) => {
+app.post('/login/check', checkLimit, async (req, res) => {
   if (!req.session.otp) return res.status(400).json({ message: 'Ask for a code first' });
   const { verified, attemptsLeft } = await nexus.otp.verify(req.session.otp.id, req.body.code);
-  if (verified) req.session.user = req.session.otp.email;
-  res.json({ verified, attemptsLeft });
+  if (!verified) return res.json({ verified, attemptsLeft });
+  const user = await db.users.findOrCreate(req.session.otp.email); // yours
+  // a new session after a sign-in
+  req.session.regenerate((error) => {
+    if (error) return res.sendStatus(500);
+    req.session.user = { id: user.id, name: user.email };
+    req.session.signedInAt = Date.now();
+    res.json({ verified });
+  });
 });
 ```
+
+**Protect your own "send" endpoint.** It is open to anyone who finds it, and each call costs you requests: a script
+with many addresses can use up your balance. Limit it for one visitor (as above), and on a public form add a CAPTCHA
+such as Cloudflare Turnstile: a limit by address alone does not stop many addresses. These limits are counted in memory,
+so with several instances or serverless use a shared store. Behind a proxy, set `trust proxy` to the number of proxies,
+for example `app.set('trust proxy', 1)`, never to `true`: a visitor could then fake their address.
 
 - A code works once, for 10 minutes and 5 tries. When `attemptsLeft` is 0, send a new code.
 - `app` is the name shown in the letter: 2 to 30 letters, numbers, spaces, `-` or `_`. It cannot name Nexus.
 - Temporary (disposable) addresses are refused unless you pass `allowDisposable: true`.
-- **Your own letter:** write it under "Your own email" on the OTP page of your cabinet. After review it is sent instead of ours, and `app` is not used. Your code stays the same.
+- **Your own letter:** write it under "Your own email" on the OTP page of your cabinet. Once saved it is sent instead of ours, and `app` is not used. Your code stays the same.
 
 ## 4. Authenticator apps (TOTP)
+
+Keep the session on your server (a session store), not in a cookie: the answer of `setup` holds a picture and is too
+big for a cookie, and it holds the secret.
 
 Keep two fields for each person: `totpId` and `totpOn`.
 
@@ -124,14 +153,83 @@ Your page, shown only while `totpOn` is false. The script draws the window; it t
 </script>
 ```
 
-- To give the window your colour and texts, set them under "Your own design" on the TOTP page of your Nexus account. After review `setup` returns them as `design`.
+- To give the window your colour and texts, set them under "Your own design" on the TOTP page of your Nexus account. Once saved, `setup` returns them as `design`.
 - You can also draw your own page from `qr` (`<img src={qr}>`) and `secret`. Do not save the secret.
 - Each `setup` makes a new QR code.
 - At each sign-in, after the password, ask for the current code and call `verify` before you sign the person in. A right code works once.
 - To turn it off, ask for a code, call `nexus.totp.remove(id)` and clear both fields.
 - Give your users a few one-time recovery codes of your own, for a lost phone, and keep only their hashes.
 
-## 5. Errors
+## 5. Passkeys (coming soon)
+
+Passkeys are not switched on yet: until they are, these calls answer 404.
+
+A person signs in once your usual way, adds a passkey, and next time signs in with it. Your server needs one address:
+
+```js
+// npm install @nexusapidev/sdk express express-session
+app.set('trust proxy', 1); // behind one proxy: for the limit of calls and the Secure cookie
+app.use(express.json());
+// in production keep sessions in a store, not in memory
+app.use(session({ secret: process.env.SESSION_SECRET, resave: false, saveUninitialized: false, cookie: { secure: 'auto', sameSite: 'lax' } }));
+
+app.post('/passkey', nexus.passkey.handler({ origin: 'https://example.com' }));
+```
+
+In your own sign-in (password or email code), on every way of signing in, start a new session and set the person
+and the time. On sign-out call `req.session.destroy()`.
+
+```js
+req.session.regenerate((error) => {
+  if (error) return next(error);
+  req.session.user = { id: user.id, name: user.email }; // an id never given to another person
+  req.session.signedInAt = Date.now(); // a number
+  res.sendStatus(204);
+});
+```
+
+The page, both where people sign in and in the settings of a signed-in person:
+
+```html
+<div id="passkey"></div>
+<script src="https://nexus-api.dev/js/passkey.js"></script>
+<script>
+  NexusPasskey.mount('#passkey', { url: '/passkey', onDone: () => location.reload() });
+</script>
+```
+
+A signed-in person is offered to add a passkey; 10 minutes after `signedInAt` they are asked to sign in again.
+A visitor who is not signed in is offered to sign in. After a
+passkey sign-in the handler starts a new session with `req.session.user = { id }`: look up the rest by that id.
+
+| Option | When to change it |
+|---|---|
+| `rpId` | Passkeys should work on several subdomains: give the parent domain. A passkey stays with it |
+| `getUser(req)` | The signed-in person is not in `req.session.user`. It returns `{ id, name }` or nothing |
+| `signIn(req, userId)` | You start your session another way. Make it a new session |
+| `canAdd(req, user)` | You decide differently who may add a passkey now |
+| `limit` | 20 calls a minute from one address, counted in this process. `0` if you limit it yourself |
+
+With passport, give both `getUser` and `signIn`, and set `req.session.signedInAt` inside your own `req.login` callback
+(passport starts a new session there):
+
+```js
+nexus.passkey.handler({
+  origin: 'https://example.com',
+  getUser: (req) => req.user && { id: req.user.id, name: req.user.email },
+  signIn: async (req, userId) => {
+    const user = await db.users.find(userId); // yours
+    await new Promise((done, fail) => req.login(user, (error) => (error ? fail(error) : done())));
+    req.session.signedInAt = Date.now();
+  },
+});
+```
+
+- Set `trust proxy` to the number of proxies in front of you, or all visitors count as one address.
+- A test key works on `http://localhost` only. Saving a passkey costs 1 request, signing in is free.
+- Keep a second way in: a device can be lost. `nexus.passkey.list` and `remove` manage them; remove them when you delete a person.
+
+## 6. Errors
 
 A refused call throws `NexusError` with `message` and `status`. **A wrong code is not an error:** look at `verified`.
 
@@ -141,6 +239,7 @@ import { NexusError } from '@nexusapidev/sdk';
 try {
   await nexus.otp.send(email);
 } catch (e) {
+  // e.message says which limit it is; e.retryAfter is the seconds to wait, when known
   if (e instanceof NexusError && e.status === 429) return res.status(429).json({ message: 'Wait and try again' });
   throw e;
 }
@@ -156,9 +255,27 @@ try {
 | 404 | No such authenticator, or the service is not available |
 | 429 | Too many calls. Wait and try again |
 
+Status 0 on `otp.send` means no answer came: the code may still have been sent and paid for. Without the `id` it
+cannot be checked, and a new code for the same address can be sent after 2 minutes.
+
 With Express 4, catch errors in `async` handlers yourself; Express 5 passes them to your error handler.
 
-## 6. Without the package
+## 7. Testing and limits
+
+Make a **test key** (New key, Kind: Test). It is free up to 50 calls a day that would be paid, works from the one IP
+address you give it, sends codes to the one email you give it, and connects one authenticator phone. It checks 5
+right codes a day for the email, and 5 for the authenticator (remove it and set up again).
+
+| Limit | Value |
+|---|---|
+| Calls with one key | 60 a minute |
+| Calls from one IP address, with any keys | 120 a minute |
+| Codes to one address | 1 in 2 minutes and 5 an hour (counted for all accounts together), 10 a day from your account |
+| Codes from one account | 200 a day |
+| Tries on one code | 5 |
+| Tries on one authenticator | 5 a minute, 30 an hour, 100 a day |
+
+## 8. Without the package
 
 Any language can call the API: `POST`, JSON, and the key in the `x-nexus-key` header.
 

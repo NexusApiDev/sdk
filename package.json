@@ -1,7 +1,7 @@
 {
   "name": "@nexusapidev/sdk",
-  "version": "0.1.0",
-  "description": "One-time codes by email (OTP) and authenticator app codes (TOTP) with Nexus API",
+  "version": "0.2.0",
+  "description": "One-time codes by email (OTP), authenticator app codes (TOTP) and passkeys with Nexus API",
   "type": "module",
   "exports": "./index.js",
   "files": ["index.js"],
