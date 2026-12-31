@@ -232,7 +232,7 @@ nexus.passkey.handler({
   Remove them all when you delete a person.
 - **Choose the domain once.** Passkeys belong to `rpId`: on another domain none of them works, and they cannot be moved.
   If you may use several subdomains later, give the parent domain as `rpId` from the start.
-- Calls that sign people in (`login/options`, `login/verify`) have a limit of their own, 600 a minute for a key. They do not
+- Calls that sign people in (`login/options`, `login/verify`) have a limit of their own, 600 a minute for your account. They do not
   use up the 60 a minute of your other calls.
 - A very old security key that cannot keep a passkey is refused when it is added.
 - Tell people by email when a passkey is added or removed, and ask them to sign in again before both.
