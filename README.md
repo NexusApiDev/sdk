@@ -82,6 +82,7 @@ const start = await nexus.passkey.loginOptions(place);
 // page:
 //   const publicKey = PublicKeyCredential.parseRequestOptionsFromJSON(start.options);
 //   const response = (await navigator.credentials.get({ publicKey })).toJSON();
+// Send all of toJSON(): an answer without `rawId`, `type` or `response.userHandle` may be refused.
 const { verified, user } = await nexus.passkey.login(start.session, response);
 ```
 
