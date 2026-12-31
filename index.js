@@ -58,7 +58,7 @@ export function init(apiKey, { baseUrl = 'https://hub.nexus-api.dev', timeout = 
     },
     passkey: {
       /** For a person you have signed in. Resolves to { session, options }: give `options` to the browser. */
-      registerOptions: (user, { origin, rpId, name }) => post('passkey/register/options', { user, origin, rpId, name }),
+      registerOptions: (user, { origin, rpId, name }) => post('passkey/register/options', { user, origin, rpId, name: name || undefined }),
       /** What the browser returned. Resolves to { verified, user, id }. This is the call that is paid. */
       register: (session, response) => post('passkey/register/verify', { session, response }),
       /** Resolves to { session, options }. Without `user` the device offers the passkeys it has. */

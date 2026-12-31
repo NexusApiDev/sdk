@@ -87,6 +87,7 @@ const { verified, user } = await nexus.passkey.login(start.session, response);
 
 Use an id that is never given to another person, not the email. A test key works on `http://localhost` only.
 Saving a passkey is paid, signing in is free. Keep `session` on your server, tied to the visitor who started it.
+Passkeys belong to `rpId`: on another domain none of them works. Before `remove`, check that the passkey is in the `list` of the signed-in person.
 
 ## Errors
 

@@ -161,3 +161,11 @@ test('a person without an id is an error, and a slash after "origin" does no har
   await call({});
   assert.equal(asked[0].origin, 'https://example.com');
 });
+
+test('a person without a name can add a passkey', async () => {
+  for (const name of [null, undefined, '']) {
+    const { asked, call } = passkeyServer();
+    await call({ user: { id: 'u1', name } });
+    assert.deepEqual(asked, [['register/options', { user: 'u1', origin: 'https://a.example.com', rpId: 'example.com' }]]);
+  }
+});

@@ -227,7 +227,15 @@ nexus.passkey.handler({
 
 - Set `trust proxy` to the number of proxies in front of you, or all visitors count as one address.
 - A test key works on `http://localhost` only. Saving a passkey costs 1 request, signing in is free.
-- Keep a second way in: a device can be lost. `nexus.passkey.list` and `remove` manage them; remove them when you delete a person.
+- Keep a second way in: a device can be lost. `nexus.passkey.list(userId, { rpId })` and `remove(id, { rpId })` manage them.
+  **Before `remove`, check that the id is in the list of the signed-in person:** Nexus knows your key, not who is asking.
+  Remove them all when you delete a person.
+- **Choose the domain once.** Passkeys belong to `rpId`: on another domain none of them works, and they cannot be moved.
+  If you may use several subdomains later, give the parent domain as `rpId` from the start.
+- Calls that sign people in (`login/options`, `login/verify`) have a limit of their own, 600 a minute for a key. They do not
+  use up the 60 a minute of your other calls.
+- A very old security key that cannot keep a passkey is refused when it is added.
+- Tell people by email when a passkey is added or removed, and ask them to sign in again before both.
 
 ## 6. Errors
 
@@ -252,7 +260,9 @@ try {
 | 401 | The key is missing or wrong |
 | 402 | Not enough requests left |
 | 403 | The key is switched off or not allowed here, or the account is suspended |
-| 404 | No such authenticator, or the service is not available |
+| 404 | No such authenticator or passkey, or the service is not available |
+| 409 | This passkey is already saved |
+| 410 | The passkey window was open for more than 5 minutes, or its answer was used already. Start again |
 | 429 | Too many calls. Wait and try again |
 
 Status 0 on `otp.send` means no answer came: the code may still have been sent and paid for. Without the `id` it
